@@ -1,0 +1,59 @@
+schema_version: "1.0"
+name: HEP mini example
+
+# Reusable values referenced below via {"$ref": ...}
+anchors:
+  identity: {$fn: identity}
+
+graphs:
+  - name: mini CMS
+    nodes:
+      - name: Inner Tracker
+        mutations: [{type: HEPDetector}]
+        parameters:
+          "sample data (B)": 40000
+          "sample rate (Hz)": 40.0e6
+          "data reduction (%)": 0.0
+          "op efficiency (J/op)": 1.0e-12
+          "routing latency (s)": 900.0e-9
+          "global ratio (1)": 0.01
+          "complexity (fn)": {$ref: identity}
+
+      - name: Calorimeter
+        mutations: [{type: HEPDetector}]
+        parameters:
+          "sample data (B)": 20000
+          "sample rate (Hz)": 40.0e6
+          "data reduction (%)": 0.0
+          "op efficiency (J/op)": 1.0e-12
+          "routing latency (s)": 900.0e-9
+          "global ratio (1)": 0.01
+          "complexity (fn)": {$ref: identity}
+
+      - name: L1T
+        mutations: [{type: HEPProcessor}]
+        merge: {type: HEPMerge}
+        parameters:
+          "sample data (B)": 0
+          "data reduction (%)": 0.0
+          "op efficiency (J/op)": 1.0e-12
+          "routing latency (s)": 900.0e-9
+          "reduction ratio (1)": 0.01
+          "complexity (fn)": {$ref: identity}
+          "classifier (obj)": {$type: GaussianClassifier, args: {skill: 2.0, varscale: 1.0}}
+
+    links:
+      - name: "Inner Tracker -> L1T"
+        tx: Inner Tracker
+        rx: L1T
+        transport: {type: HEPLinkTransport}
+        parameters: {"link efficiency (J/bit)": 1.0e-11}
+      - name: "Calorimeter -> L1T"
+        tx: Calorimeter
+        rx: L1T
+        transport: {type: HEPLinkTransport}
+        parameters: {"link efficiency (J/bit)": 1.0e-11}
+
+    metrics:
+      - {type: SystemPower}
+      - {type: Productivity}

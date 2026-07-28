@@ -23,11 +23,20 @@ systemflow/                    # Core framework
   models.py                    # Technology scaling: density_scale_model, transistor_scale_model
   xrs.py                       # XRS-specific mutations: PositionSample, PhaseReconstruction2D/3D,
                                #   FlatFieldCorrection, MaskCorrection
+  cli.py                       # `systemflow` CLI: run / validate / dump / calibrate
   hep/                         # HEP domain package
     mutations.py               # HEPDetector, HEPProcessor, HEPMerge, HEPLinkTransport
     metrics.py                 # PipelineContingency, SystemPower, Productivity, ScaledPower
     utils.py                   # hep_graph_from_spreadsheet, hep_with_updated_parameters,
                                #   hep_construct_graph, dataframes_from_spreadsheet
+  io/                          # Declarative model definition standard (YAML/JSON)
+    registry.py                # name <-> class registry (@register); load_model/dump_model
+    refs.py                    # $-tagged parameter references ($type/$fn/$estimator/$data/$ref)
+    schema.py, loader.py       # document schema + build runtime ExecutionGraph objects
+    dumper.py                  # serialize a graph back to a document (best-effort round-trip)
+    estimators.py              # empirical data -> parameters (PolynomialComplexity, Interp1D)
+    calibrate.py               # refine free parameters against measurements
+    facade.py                  # Model class: from_file/run/update/save (JSON-able results)
 
 HEP/                           # HEP analysis notebooks and data
   configurations/              # CMS system spreadsheets (cms_system_60/140/200.xlsx, smartpx variants)
@@ -299,6 +308,60 @@ funcs = {
 }
 graph_def = hep_graph_from_spreadsheet("HEP/configurations/cms_system_200.xlsx", functions=funcs)
 ```
+
+## Model Definition Standard (`systemflow.io`)
+
+Declarative YAML/JSON format for building, running, and calibrating models from a
+file, so external packages can drive SystemFlow without constructing objects.
+Full spec: `docs/model_spec.md`.
+
+```python
+from systemflow.io import Model, load_model, calibrate
+
+graph = load_model("model.yaml")        # -> a normal ExecutionGraph
+result = graph()                        # runs exactly like a hand-built graph
+
+model = Model.from_file("model.yaml")   # JSON-in/JSON-out facade
+results = model.run()                   # {metrics, properties, output}
+tuned = model.update({"L1T": {"reduction ratio (1)": 0.02}})
+model.save("model.out.yaml")            # dump_model round-trip
+```
+
+CLI (installed as `systemflow`): `run`, `validate`, `dump`, `calibrate`.
+
+**Document shape.** `graphs[].nodes[]` (name, `mutations`, `parameters`, optional
+`merge`), `graphs[].links[]` (name, tx, rx, optional `transport`, `parameters`),
+`graphs[].metrics[]`. Structural positions use a plain `type:` key; parameter
+*values* that are callables/objects use one `$`-tag:
+
+| Tag | Use |
+|-----|-----|
+| `$type` | construct a registered object (e.g. a classifier) |
+| `$fn` | analytic callable: identity/constant/linear/power/polynomial |
+| `$estimator` | fit a callable from empirical data (keeps provenance) |
+| `$data` | load an array from a table/inline list |
+| `$ref` | reuse an `anchors` value |
+
+Register custom classes with `@register()` from `systemflow.io.registry`; the
+loader patches PyYAML so `40e6`/`1e-11` parse as floats.
+
+**Empirical data.** `$estimator` turns measured curves *into* parameters
+(build-time fitting, e.g. the wall-time polynomial above), retaining provenance so
+dumped models reload without the data file. `calibrate(model, measurements,
+free_parameters)` is the inverse: adjust free parameters to match observed outputs
+(power/latency/throughput), averaging `n_runs` to absorb classifier stochasticity.
+
+```python
+res = calibrate(model,
+    measurements=[{"metric": "total power (W)", "value": 1.0e5}],
+    free_parameters=[{"node": "L1T", "key": "op efficiency (J/op)", "bounds": [1e-13, 1e-11]}],
+    n_runs=3)
+res.model.save("tuned.yaml"); print(res.report)
+```
+
+**Limitations.** Multi-graph `System` orchestration (feedback loops) is parsed but
+not yet built — a `system:` block raises `NotImplementedError`; wire Systems in
+Python for now.
 
 ## Common Patterns
 
