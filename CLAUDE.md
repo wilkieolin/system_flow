@@ -20,7 +20,7 @@ No test suite or linter is configured. Validation is done via notebooks.
 
 ## Architecture at a Glance
 
-The core framework lives in `systemflow/node.py` with supporting types in `auxtypes.py` and `merges.py`:
+The core framework lives in `systemflow/node.py` with supporting types in `auxtypes.py` and `merges.py`. Generic (domain-agnostic) mutations and metrics live in `systemflow/mutations.py` and `systemflow/metrics.py`:
 
 ```
 System → ExecutionGraph → Component → Mutate → Message
@@ -42,6 +42,20 @@ Builds on the core framework with CMS-specific mutations, metrics, and a spreads
 - `hep_graph_from_spreadsheet()` builds a complete ExecutionGraph from an Excel config
 - `hep_with_updated_parameters()` creates parameter variants with auto-recomputed detector ratios
 
+### XRS Domain (`systemflow/xrs.py`)
+
+X-ray scattering mutations for ptychography/BCDI beamline models: `PositionSample`, `FlatFieldCorrection`, `MaskCorrection`, `PhaseReconstruction2D`, `PhaseReconstruction3D`. These are typically composed into multiple ExecutionGraphs orchestrated by a `System` with feedback loops (see `XRS/ptychography.ipynb`).
+
+### Model Definition Standard (`systemflow/io/`)
+
+Declarative YAML/JSON standard for instantiating, running, and calibrating models from a file so other packages can drive SystemFlow without building objects by hand:
+- `load_model(path)` → runtime `ExecutionGraph` (identical to hand-built); `dump_model(graph)` → document (best-effort round-trip).
+- `Model` facade (`Model.from_file(...).run()`) returns JSON-serializable results; `systemflow.cli` exposes `run`/`validate`/`dump`/`calibrate`.
+- **Registry** (`registry.py`) maps `type:` names ↔ classes; register custom classes with `@register`.
+- **References** in parameter values use `$`-tags: `$type` (object), `$fn` (analytic callable), `$estimator` (empirical fit with provenance), `$data`, `$ref`.
+- **Empirical data**: `estimators.py` fits callables from measured curves (retaining provenance); `calibrate.py` refines free parameters against observed measurements.
+- Full details in `docs/model_spec.md`.
+
 ### v1.0 Legacy (`systemflow/graph.py`)
 
 Procedural API using flat networkx DiGraphs. Being replaced by the v2.0 framework above. Do not extend.
@@ -62,9 +76,13 @@ Procedural API using flat networkx DiGraphs. Being replaced by the v2.0 framewor
 
 7. **Single root node required.** ExecutionGraph assumes exactly one terminal node.
 
+8. **Model documents — structural `type:` vs. `$`-tagged values.** In `systemflow/io` YAML/JSON, structural positions (mutations, merge, transport, metrics) name a class with a plain `type:` key; parameter *values* that are callables/objects use a single `$`-tag (`$type`/`$fn`/`$estimator`/`$data`/`$ref`). The loader patches PyYAML's float resolver, so `40e6`/`1e-11` parse as floats. `dump_model` cannot recover anonymous non-identity lambdas — it emits `{$unresolved: ...}` with a warning; define such callables via `$fn`/`$estimator`.
+
 ## Key Entry Points
 
 - `examples/test_system.ipynb` — minimal tutorial for core framework
 - `HEP/results_table_v2.ipynb` — comprehensive HEP analysis example
 - `XRS/ptychography.ipynb` — System-level multi-graph example with feedback loops
 - `docs/systemflow_v2_primitives.md` — detailed primitive documentation
+- `docs/model_spec.md` — declarative model definition standard (`systemflow.io`)
+- `examples/hep_mini.yaml`, `examples/hep_estimator.yaml` — worked model documents

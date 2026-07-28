@@ -13,4 +13,9 @@ setup(
     author_email='wolinammentorp@anl.gov',
     packages=find_packages(include=['systemflow', 'systemflow.*']),
     # install_requires=[],  # Leave empty if conda handles dependencies
+    entry_points={
+        'console_scripts': [
+            'systemflow=systemflow.cli:main',
+        ],
+    },
 )

@@ -1,0 +1,2 @@
+[console_scripts]
+systemflow = systemflow.cli:main

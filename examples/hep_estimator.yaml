@@ -1,0 +1,50 @@
+schema_version: "1.0"
+name: HEP estimator example
+
+# Demonstrates $estimator: the L1T complexity function is fit from empirical
+# wall-time measurements in wall_time.csv (a quadratic ops-vs-size curve) rather
+# than assumed. Detectors keep the identity default.
+
+anchors:
+  identity: {$fn: identity}
+
+graphs:
+  - name: estimator CMS
+    nodes:
+      - name: Inner Tracker
+        mutations: [{type: HEPDetector}]
+        parameters:
+          "sample data (B)": 40000
+          "sample rate (Hz)": 40e6
+          "data reduction (%)": 0.0
+          "op efficiency (J/op)": 1e-12
+          "routing latency (s)": 900e-9
+          "global ratio (1)": 0.01
+          "complexity (fn)": {$ref: identity}
+
+      - name: L1T
+        mutations: [{type: HEPProcessor}]
+        merge: {type: HEPMerge}
+        parameters:
+          "sample data (B)": 0
+          "data reduction (%)": 0.0
+          "op efficiency (J/op)": 1e-12
+          "routing latency (s)": 900e-9
+          "reduction ratio (1)": 0.01
+          "classifier (obj)": {$type: GaussianClassifier, args: {skill: 2.0, varscale: 1.0}}
+          # Fit ops = f(message size) from empirical measurements:
+          "complexity (fn)":
+            $estimator: polynomial
+            degree: 2
+            file: wall_time.csv
+            x: "size (B)"
+            y: "ops (n)"
+
+    links:
+      - name: "Inner Tracker -> L1T"
+        tx: Inner Tracker
+        rx: L1T
+        transport: {type: HEPLinkTransport}
+        parameters: {"link efficiency (J/bit)": 1e-11}
+
+    metrics: [{type: SystemPower}, {type: Productivity}]
